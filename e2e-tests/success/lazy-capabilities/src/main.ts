@@ -19,8 +19,9 @@ export async function speak(
 }
 
 export async function main(): Promise<string> {
-	await using capabilities = Capabilities.create<EngineCapability>({
-		getEngine: Lazy.async(loadEngine),
+	await using lazies = Lazy.scope();
+	const capabilities = Capabilities.create<EngineCapability>({
+		getEngine: lazies.async(loadEngine),
 	});
 	return speak(capabilities, "hello");
 }

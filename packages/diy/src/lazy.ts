@@ -1,88 +1,160 @@
-import { keep, makeOnce, newState, register, usedAfterDisposal } from "./disposal.ts";
+/// <reference lib="esnext.disposable" preserve="true" />
 
-function lazyAsync<T>(make: () => Promise<T>): (() => Promise<T>) & AsyncDisposable {
-	const state = newState();
-	let promise: Promise<T> | undefined;
-	return register(state, () => {
-		if (state.disposed) {
-			return Promise.reject(usedAfterDisposal());
-		}
-		promise ??= makeOnce(state, make);
-		return promise;
-	});
+/**
+ * Makes services on their first call, and closes what it made.
+ *
+ * - Each lazy runs `make` on its first call. Later calls, also calls made before the
+ *   first one settles, give the same promise (`sync`: the same value).
+ * - A rejection (`sync`: a thrown error) is kept: later calls give it again, and `make`
+ *   does not run again.
+ * - `await using` closes each made value with its `[Symbol.asyncDispose]`, or its
+ *   `[Symbol.dispose]`, last made first. It waits for a pending `make` first. After
+ *   that, a call throws.
+ */
+export interface LazyScope extends AsyncDisposable {
+	/** One promise, made on the first call. */
+	async<T>(make: () => Promise<T>): () => Promise<T>;
+	/** One promise for each key: a `string`, a `number` or a `symbol`. */
+	keyed<Key extends PropertyKey, T>(make: (key: Key) => Promise<T>): (key: Key) => Promise<T>;
+	/** One value, made on the first call. */
+	sync<T>(make: () => T): () => T;
 }
 
-function lazyKeyed<Key extends PropertyKey, T>(
-	make: (key: Key) => Promise<T>,
-): ((key: Key) => Promise<T>) & AsyncDisposable {
-	const state = newState();
-	const promises = new Map<Key, Promise<T>>();
-	return register(state, (key: Key) => {
-		if (state.disposed) {
-			return Promise.reject(usedAfterDisposal());
-		}
-		let promise = promises.get(key);
-		if (promise == null) {
-			promise = makeOnce(state, () => make(key));
-			promises.set(key, promise);
-		}
-		return promise;
-	});
+type Result<T> =
+	| { readonly ok: true; readonly value: T }
+	| { readonly ok: false; readonly error: unknown };
+
+function usedAfterClose(): Error {
+	return new Error("Lazy value used after its scope closed");
 }
 
-function lazySync<T>(make: () => T): (() => T) & AsyncDisposable {
-	const state = newState();
-	let result:
-		| { readonly ok: true; readonly value: T }
-		| { readonly ok: false; readonly error: unknown }
-		| undefined;
-	return register(state, () => {
-		if (state.disposed) {
-			throw usedAfterDisposal();
+async function closeValue(value: unknown): Promise<void> {
+	if ((typeof value !== "object" && typeof value !== "function") || value == null) {
+		return;
+	}
+	const closable: Partial<AsyncDisposable & Disposable> = value;
+	const asyncDispose = closable[Symbol.asyncDispose];
+	const dispose = closable[Symbol.dispose];
+	if (typeof asyncDispose === "function") {
+		await asyncDispose.call(value);
+	} else if (typeof dispose === "function") {
+		dispose.call(value);
+	}
+}
+
+function scope(): LazyScope {
+	// The made values, in the order they settled.
+	let made: unknown[] = [];
+	let making: Promise<void>[] = [];
+	let caches: Map<unknown, unknown>[] = [];
+	let closing: Promise<void> | undefined;
+
+	function cache<Key, Value>(): Map<Key, Value> {
+		const map = new Map<Key, Value>();
+		caches.push(map);
+		return map;
+	}
+
+	async function keepWhenMade(promise: Promise<unknown>): Promise<void> {
+		try {
+			made.push(await promise);
+		} catch {
+			// The caller gets the rejection; a rejection closes nothing.
 		}
-		if (result == null) {
+	}
+
+	function keyed<Key extends PropertyKey, T>(
+		make: (key: Key) => Promise<T>,
+	): (key: Key) => Promise<T> {
+		const promises = cache<Key, Promise<T>>();
+		return (key) => {
+			if (closing != null) {
+				return Promise.reject(usedAfterClose());
+			}
+			let promise = promises.get(key);
+			if (promise == null) {
+				promise = (async () => await make(key))();
+				making.push(keepWhenMade(promise));
+				promises.set(key, promise);
+			}
+			return promise;
+		};
+	}
+
+	function sync<T>(make: () => T): () => T {
+		const results = cache<0, Result<T>>();
+		return () => {
+			if (closing != null) {
+				throw usedAfterClose();
+			}
+			let result = results.get(0);
+			if (result == null) {
+				try {
+					const value = make();
+					made.push(value);
+					result = { ok: true, value };
+				} catch (error) {
+					result = { ok: false, error };
+				}
+				results.set(0, result);
+			}
+			if (!result.ok) {
+				throw result.error;
+			}
+			return result.value;
+		};
+	}
+
+	async function close(): Promise<void> {
+		await Promise.all(making);
+		const values = made;
+		made = [];
+		making = [];
+		for (const map of caches) {
+			map.clear();
+		}
+		caches = [];
+		const errors: unknown[] = [];
+		for (let index = values.length - 1; index >= 0; index -= 1) {
 			try {
-				const value = make();
-				result = { ok: true, value };
-				keep(state, value);
+				await closeValue(values[index]);
 			} catch (error) {
-				result = { ok: false, error };
+				errors.push(error);
 			}
 		}
-		if (!result.ok) {
-			throw result.error;
+		const [first] = errors;
+		if (errors.length === 1) {
+			throw first;
 		}
-		return result.value;
-	});
+		if (errors.length > 1) {
+			throw new AggregateError(errors, "Many lazy values failed to close");
+		}
+	}
+
+	return {
+		async: <T>(make: () => Promise<T>) => {
+			const get = keyed<0, T>(make);
+			return () => get(0);
+		},
+		keyed,
+		sync,
+		[Symbol.asyncDispose]: () => (closing ??= close()),
+	};
 }
 
 /**
- * Make an expensive service on its first call, and close it with `await using`.
- *
- * A lazy value is a plain function, so it is a service like any other:
- * `Capability<"getEngine", () => Promise<Engine>>`.
+ * Lazy services, owned by a scope that closes them.
  *
  * @example
  * ```ts
  * import { Capabilities, Lazy } from "@beff/diy";
  *
- * await using capabilities = Capabilities.create<EngineCapability>({
- * 	getEngine: Lazy.async(() => loadEngine()),
- * });
+ * await using lazies = Lazy.scope();
+ * const getEngine = lazies.async(() => loadEngine());
+ * const capabilities = Capabilities.create<EngineCapability>({ getEngine });
  * ```
  */
 export const Lazy = {
-	/**
-	 * Run `make` on the first call; each call gives the same promise. A rejection is
-	 * kept: later calls give the same rejection and do not run `make` again.
-	 */
-	async: lazyAsync,
-	/**
-	 * Like `async`, with one promise for each key (a `string`, a `number` or a `symbol`).
-	 */
-	keyed: lazyKeyed,
-	/**
-	 * Run `make` on the first call; each call gives the same value, or throws the same error.
-	 */
-	sync: lazySync,
+	/** Make a scope. Close it with `await using`. */
+	scope,
 };

@@ -1,5 +1,3 @@
-import { disposeLazies } from "./disposal.ts";
-
 declare const capabilityId: unique symbol;
 declare const serviceType: unique symbol;
 
@@ -47,26 +45,10 @@ export type Capabilities<in Allowed extends Capability<string, unknown>> = {
 	readonly [Single in Allowed as Single[typeof capabilityId]]: Single[typeof serviceType];
 };
 
-/**
- * The bag that `Capabilities.create` gives: close it with `await using`.
- */
-export type DisposableCapabilities<Allowed extends Capability<string, unknown>> =
-	Capabilities<Allowed> & AsyncDisposable;
-
-// A bag with or without the `[Symbol.asyncDispose]` of `create`. TypeScript infers the
-// capability type of `Capabilities<...> & AsyncDisposable` only through its alias.
-type Owned<Allowed extends Capability<string, unknown>> =
-	| Capabilities<Allowed>
-	| DisposableCapabilities<Allowed>;
-
 function create<Allowed extends Capability<string, unknown> = never>(
 	serviceMap: Capabilities<Allowed>,
-): DisposableCapabilities<Allowed> {
-	const services = { ...serviceMap };
-	const owned = Object.values(services);
-	Object.defineProperty(services, Symbol.asyncDispose, { value: () => disposeLazies(owned) });
-	// oxlint-disable-next-line local/no-type-assertion
-	return services as DisposableCapabilities<Allowed>;
+): Capabilities<Allowed> {
+	return serviceMap;
 }
 
 // TypeScript cannot infer capability IDs from a plain object literal such as `{ clock }`.
@@ -75,12 +57,15 @@ function create<Allowed extends Capability<string, unknown> = never>(
 type TypedCapabilities<Bag extends Capability<string, unknown>> =
 	string extends Bag[typeof capabilityId]
 		? "Give the services a capability type: Capabilities.create<YourCapability>({ ... })"
-		: Owned<Bag>;
+		: Capabilities<Bag>;
 
 function extend<
 	Allowed extends Capability<string, unknown>,
 	Extra extends Capability<string, unknown>,
->(capabilities: Owned<Allowed>, extra: TypedCapabilities<Extra>): Capabilities<Allowed | Extra> {
+>(
+	capabilities: Capabilities<Allowed>,
+	extra: TypedCapabilities<Extra>,
+): Capabilities<Allowed | Extra> {
 	// oxlint-disable-next-line local/no-type-assertion
 	return Object.assign({}, capabilities, extra) as Capabilities<Allowed | Extra>;
 }
@@ -91,7 +76,7 @@ function override<
 	Allowed extends Capability<string, unknown>,
 	Replaced extends keyof Capabilities<Allowed>,
 >(
-	capabilities: Owned<Allowed>,
+	capabilities: Capabilities<Allowed>,
 	replacement: Pick<Capabilities<Allowed>, Replaced>,
 ): Capabilities<Allowed> {
 	return { ...capabilities, ...replacement };
@@ -181,8 +166,7 @@ function merge(
  */
 export const Capabilities = {
 	/**
-	 * Build the app's concrete services. `await using` on the result closes the
-	 * values that its `Lazy` services made, last made first.
+	 * Build the app's concrete services.
 	 *
 	 * @example
 	 * ```ts

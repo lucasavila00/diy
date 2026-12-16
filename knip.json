@@ -14,7 +14,7 @@
 			"project": ["*.mjs"]
 		},
 		"packages/diy": {
-			"entry": ["src/index.ts!", "src/capabilities.ts!", "src/lazy.ts!"],
+			"entry": ["src/index.ts!", "src/capabilities.ts!"],
 			"project": ["src/**/*.ts!", "script/**/*.mjs"]
 		},
 		"packages/diy-analyzer": {

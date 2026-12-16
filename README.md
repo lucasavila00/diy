@@ -789,9 +789,8 @@ first and do not put one helper call that takes the bag inside another. See
 
 ## Lazy services
 
-`Lazy` makes a service on its first call. A lazy value is a plain function, so it is
-a service like any other, and `await using` on a `Capabilities.create` bag closes what
-its lazies made:
+`Lazy.scope()` makes services on their first call and closes them at the end of the
+`await using` block. A lazy is a plain function, so it is a service like any other:
 
 ```ts
 import { Capabilities, type Capability, Lazy } from "@beff/diy";
@@ -799,29 +798,16 @@ import { Capabilities, type Capability, Lazy } from "@beff/diy";
 type EngineCapability = Capability<"getEngine", () => Promise<Engine>>;
 type G2pCapability = Capability<"getG2p", () => Promise<G2p>>;
 
-const getEngine = Lazy.async(() => loadEngine());
-
-await using capabilities = Capabilities.create<EngineCapability | G2pCapability>({
-	getEngine,
-	getG2p: Lazy.async(async () => loadG2p(await getEngine())),
-});
+await using lazies = Lazy.scope();
+const getEngine = lazies.async(() => loadEngine());
+const getG2p = lazies.async(async () => loadG2p(await getEngine()));
+const capabilities = Capabilities.create<EngineCapability | G2pCapability>({ getEngine, getG2p });
 ```
 
-- `Lazy.async(make)` runs `make` on the first call. Each call gives the same promise,
-  and calls made before it settles share one `make`.
-- `Lazy.keyed(make)` has one promise for each key: a `string`, a `number` or a `symbol`.
-- `Lazy.sync(make)` gives the same value, or throws the same error.
-- A rejection is kept: later calls give the same rejection and `make` does not run again.
-  Write a retry in `make` if you want one.
+- `lazies.async(make)` runs `make` on the first call. Each call gives the same promise.
+- `lazies.keyed(make)` has one promise for each key: a `string`, a `number` or a `symbol`.
+- `lazies.sync(make)` gives the same value each time.
+- A rejection or a thrown error is kept: `make` does not run again.
 
-Disposal (`await using` on the bag, or `lazy[Symbol.asyncDispose]()`) closes each value
-that was made, with its `[Symbol.asyncDispose]` or `[Symbol.dispose]`, last made first.
-It makes nothing, waits for a pending `make`, and closes the other values when one close
-throws (then it throws that error, or an `AggregateError`). After disposal a call fails.
-
-A bag closes only the lazies that its own `create` got, never other services. The result
-of `extend`, `merge` and `override` has no `[Symbol.asyncDispose]`, so `await using` on it
-is a type error.
-
-The types use `AsyncDisposable`: add `"ESNext.Disposable"` (or `"ESNext"`) to `lib` in
-your `tsconfig.json`. DIY adds no polyfill for `Symbol.asyncDispose`.
+When the scope closes, it waits for a pending `make`. Then it closes each made value with
+its `[Symbol.asyncDispose]` or `[Symbol.dispose]`, last made first. After that, a call throws.

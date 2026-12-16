@@ -1,7 +1,5 @@
 import { describe, expect, test } from "vitest";
 
-import { Capabilities } from "../src/capabilities.ts";
-import type { Capability } from "../src/capabilities.ts";
 import { Lazy } from "../src/lazy.ts";
 
 type Closed = string[];
@@ -10,15 +8,6 @@ function asyncValue(closed: Closed, name: string): AsyncDisposable & { readonly 
 	return {
 		name,
 		async [Symbol.asyncDispose]() {
-			closed.push(name);
-		},
-	};
-}
-
-function syncValue(closed: Closed, name: string): Disposable & { readonly name: string } {
-	return {
-		name,
-		[Symbol.dispose]() {
 			closed.push(name);
 		},
 	};
@@ -39,145 +28,195 @@ function counting<Args extends unknown[], T>(
 
 function ignore(): void {}
 
-function deferred<T>(): { readonly promise: Promise<T>; readonly resolve: (value: T) => void } {
-	let resolve: (value: T) => void = ignore;
-	const promise = new Promise<T>((done) => {
-		resolve = done;
+function gate(): { readonly opened: Promise<void>; readonly open: () => void } {
+	let open: () => void = ignore;
+	const opened = new Promise<void>((resolve) => {
+		open = resolve;
 	});
-	return { promise, resolve };
+	return { open, opened };
 }
 
-describe("Lazy.async", () => {
-	test("runs make once and gives the same promise", async () => {
-		const counter = counting(async () => "value");
-		const lazy = Lazy.async(counter.make);
+describe("calls", () => {
+	test("async runs make once, also for calls before it settles", async () => {
+		await using lazies = Lazy.scope();
+		const counter = counting(async () => "engine");
+		const getEngine = lazies.async(counter.make);
 		expect(counter.calls()).toBe(0);
-		const first = lazy();
-		const second = lazy();
-		expect(second).toBe(first);
-		expect(counter.calls()).toBe(1);
-		expect(await first).toBe("value");
-		expect(lazy()).toBe(first);
+		const first = getEngine();
+		expect(getEngine()).toBe(first);
+		expect(await first).toBe("engine");
+		expect(getEngine()).toBe(first);
 		expect(counter.calls()).toBe(1);
 	});
 
-	test("keeps a rejection and does not run make again", async () => {
+	test("async keeps a rejection and does not run make again", async () => {
+		await using lazies = Lazy.scope();
 		const counter = counting(async () => {
 			throw new Error("load failed");
 		});
-		const lazy = Lazy.async(counter.make);
-		const first = lazy();
+		const getEngine = lazies.async(counter.make);
+		const first = getEngine();
 		await expect(first).rejects.toThrow("load failed");
-		expect(lazy()).toBe(first);
+		expect(getEngine()).toBe(first);
 		expect(counter.calls()).toBe(1);
 	});
 
-	test("disposal closes the made value", async () => {
-		const closed: Closed = [];
-		const lazy = Lazy.async(async () => asyncValue(closed, "engine"));
-		await lazy();
-		await lazy[Symbol.asyncDispose]();
-		expect(closed).toEqual(["engine"]);
-	});
-
-	test("disposal makes nothing", async () => {
-		const counter = counting(async () => asyncValue([], "engine"));
-		const lazy = Lazy.async(counter.make);
-		await lazy[Symbol.asyncDispose]();
-		expect(counter.calls()).toBe(0);
-	});
-
-	test("disposal closes nothing after a rejection and does not throw it", async () => {
-		const lazy = Lazy.async(async () => {
-			throw new Error("load failed");
-		});
-		await expect(lazy()).rejects.toThrow("load failed");
-		await expect(lazy[Symbol.asyncDispose]()).resolves.toBeUndefined();
-	});
-
-	test("disposal waits for a pending make", async () => {
-		const closed: Closed = [];
-		const gate = deferred<void>();
-		const lazy = Lazy.async(async () => {
-			await gate.promise;
-			return asyncValue(closed, "engine");
-		});
-		const value = lazy();
-		const disposal = lazy[Symbol.asyncDispose]();
-		gate.resolve();
-		await disposal;
-		expect((await value).name).toBe("engine");
-		expect(closed).toEqual(["engine"]);
-	});
-
-	test("a call after disposal rejects, and a second disposal does nothing", async () => {
-		const closed: Closed = [];
-		const lazy = Lazy.async(async () => asyncValue(closed, "engine"));
-		await lazy();
-		await lazy[Symbol.asyncDispose]();
-		await expect(lazy()).rejects.toThrow("Lazy value used after disposal");
-		await lazy[Symbol.asyncDispose]();
-		expect(closed).toEqual(["engine"]);
-	});
-});
-
-describe("Lazy.keyed", () => {
-	test("runs make once for each key", async () => {
-		const counter = counting(async (key: string | number) => `value ${String(key)}`);
-		const lazy = Lazy.keyed(counter.make);
-		expect(lazy("a")).toBe(lazy("a"));
-		expect(await lazy("a")).toBe("value a");
+	test("keyed runs make once for each key; 1 and '1' are two keys", async () => {
+		await using lazies = Lazy.scope();
+		const counter = counting(async (key: string | number) => `tagger ${String(key)}`);
+		const getTagger = lazies.keyed(counter.make);
+		expect(getTagger("en")).toBe(getTagger("en"));
+		expect(await getTagger("en")).toBe("tagger en");
 		expect(counter.calls()).toBe(1);
-		expect(lazy(1)).not.toBe(lazy("1"));
+		expect(getTagger(1)).not.toBe(getTagger("1"));
 		expect(counter.calls()).toBe(3);
 	});
 
-	test("disposal closes the value of each key, last made first", async () => {
-		const closed: Closed = [];
-		const lazy = Lazy.keyed(async (key: string) => asyncValue(closed, key));
-		await lazy("a");
-		await lazy("b");
-		await lazy[Symbol.asyncDispose]();
-		expect(closed).toEqual(["b", "a"]);
-		await expect(lazy("a")).rejects.toThrow("Lazy value used after disposal");
-	});
-});
-
-describe("Lazy.sync", () => {
-	test("runs make once and gives the same value", () => {
-		const counter = counting(() => ({ name: "value" }));
-		const lazy = Lazy.sync(counter.make);
-		expect(counter.calls()).toBe(0);
-		expect(lazy()).toBe(lazy());
+	test("sync runs make once and keeps a thrown error", async () => {
+		await using lazies = Lazy.scope();
+		const counter = counting(() => ({ name: "tex" }));
+		const getTex = lazies.sync(counter.make);
+		expect(getTex()).toBe(getTex());
 		expect(counter.calls()).toBe(1);
-	});
-
-	test("keeps a thrown error", () => {
-		const error = new Error("load failed");
-		const counter = counting((): string => {
+		const error = new Error("make failed");
+		const failing = counting((): string => {
 			throw error;
 		});
-		const lazy = Lazy.sync(counter.make);
-		expect(() => lazy()).toThrow(error);
-		expect(() => lazy()).toThrow(error);
-		expect(counter.calls()).toBe(1);
-	});
-
-	test("disposal closes a value that has only Symbol.dispose", async () => {
-		const closed: Closed = [];
-		const lazy = Lazy.sync(() => syncValue(closed, "table"));
-		lazy();
-		await lazy[Symbol.asyncDispose]();
-		expect(closed).toEqual(["table"]);
-		expect(() => lazy()).toThrow("Lazy value used after disposal");
+		const getBroken = lazies.sync(failing.make);
+		expect(() => getBroken()).toThrow(error);
+		expect(() => getBroken()).toThrow(error);
+		expect(failing.calls()).toBe(1);
 	});
 });
 
-describe("disposal errors", () => {
-	test("one throwing close does not stop the others, and its error is thrown", async () => {
+describe("close", () => {
+	test("closes the made values in settle order, last settled first", async () => {
+		const closed: Closed = [];
+		const slow = gate();
+		{
+			await using lazies = Lazy.scope();
+			const getSlow = lazies.async(async () => {
+				await slow.opened;
+				return asyncValue(closed, "slow");
+			});
+			const getFast = lazies.async(async () => asyncValue(closed, "fast"));
+			const getUnused = lazies.async(async () => asyncValue(closed, "unused"));
+			// `slow` starts first and settles last.
+			const slowValue = getSlow();
+			await getFast();
+			slow.open();
+			await slowValue;
+			void getUnused;
+		}
+		expect(closed).toEqual(["slow", "fast"]);
+	});
+
+	test("a value whose make awaits another lazy closes first", async () => {
+		const closed: Closed = [];
+		{
+			await using lazies = Lazy.scope();
+			const getEngine = lazies.async(async () => asyncValue(closed, "engine"));
+			const getG2p = lazies.async(async () => {
+				await getEngine();
+				return asyncValue(closed, "g2p");
+			});
+			await getG2p();
+		}
+		expect(closed).toEqual(["g2p", "engine"]);
+	});
+
+	test("waits for a pending make, then closes its value", async () => {
+		const closed: Closed = [];
+		const loaded = gate();
+		const lazies = Lazy.scope();
+		const getEngine = lazies.async(async () => {
+			await loaded.opened;
+			return asyncValue(closed, "engine");
+		});
+		const engine = getEngine();
+		const closing = lazies[Symbol.asyncDispose]();
+		loaded.open();
+		await closing;
+		expect((await engine).name).toBe("engine");
+		expect(closed).toEqual(["engine"]);
+	});
+
+	test("prefers Symbol.asyncDispose to Symbol.dispose, and uses Symbol.dispose alone", async () => {
+		const closed: Closed = [];
+		{
+			await using lazies = Lazy.scope();
+			lazies.sync(() => ({
+				async [Symbol.asyncDispose]() {
+					closed.push("both: async");
+				},
+				[Symbol.dispose]() {
+					closed.push("both: sync");
+				},
+			}))();
+			lazies.sync(() => ({
+				[Symbol.dispose]() {
+					closed.push("only sync");
+				},
+			}))();
+		}
+		expect(closed).toEqual(["only sync", "both: async"]);
+	});
+
+	test("closes nothing that was not made, and nothing after a rejection", async () => {
+		const unused = counting(async () => asyncValue([], "unused"));
+		const lazies = Lazy.scope();
+		lazies.async(unused.make);
+		const getBroken = lazies.async(async () => {
+			throw new Error("load failed");
+		});
+		await expect(getBroken()).rejects.toThrow("load failed");
+		await expect(lazies[Symbol.asyncDispose]()).resolves.toBeUndefined();
+		expect(unused.calls()).toBe(0);
+	});
+
+	test("calls after close throw, and a second close gives the same promise", async () => {
+		const closed: Closed = [];
+		const lazies = Lazy.scope();
+		const getEngine = lazies.async(async () => asyncValue(closed, "engine"));
+		const getTagger = lazies.keyed(async (key: string) => key);
+		const getTex = lazies.sync(() => "tex");
+		await getEngine();
+		const first = lazies[Symbol.asyncDispose]();
+		expect(lazies[Symbol.asyncDispose]()).toBe(first);
+		await first;
+		expect(closed).toEqual(["engine"]);
+		await expect(getEngine()).rejects.toThrow("Lazy value used after its scope closed");
+		await expect(getTagger("en")).rejects.toThrow("Lazy value used after its scope closed");
+		expect(() => getTex()).toThrow("Lazy value used after its scope closed");
+	});
+
+	test("drops the made values and the caches", async () => {
+		const lazies = Lazy.scope();
+		const getEngine = lazies.async(async () => ({ name: "engine" }));
+		const getTagger = lazies.keyed(async (key: string) => ({ key }));
+		const getTex = lazies.sync(() => ({ name: "tex" }));
+		const refs = [
+			new WeakRef(await getEngine()),
+			new WeakRef(await getTagger("en")),
+			new WeakRef(getTex()),
+		];
+		await lazies[Symbol.asyncDispose]();
+		// The `test` script runs Node with `--expose-gc`.
+		const gc: unknown = Reflect.get(globalThis, "gc");
+		expect(typeof gc).toBe("function");
+		if (typeof gc !== "function") {
+			return;
+		}
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		gc();
+		expect(refs.map((ref) => ref.deref())).toEqual([undefined, undefined, undefined]);
+	});
+
+	test("one throwing close does not stop the others; many throw an AggregateError", async () => {
 		const closed: Closed = [];
 		const error = new Error("close failed");
-		const lazy = Lazy.keyed(async (key: string) =>
+		const one = Lazy.scope();
+		await one.keyed(async (key: string) =>
 			key === "bad"
 				? {
 						async [Symbol.asyncDispose]() {
@@ -185,87 +224,29 @@ describe("disposal errors", () => {
 						},
 					}
 				: asyncValue(closed, key),
-		);
-		await lazy("a");
-		await lazy("bad");
-		await lazy("b");
-		await expect(lazy[Symbol.asyncDispose]()).rejects.toBe(error);
-		expect(closed).toEqual(["b", "a"]);
-	});
+		)("bad");
+		await one.async(async () => asyncValue(closed, "good"))();
+		await expect(one[Symbol.asyncDispose]()).rejects.toBe(error);
+		expect(closed).toEqual(["good"]);
 
-	test("many close errors throw an AggregateError", async () => {
-		const lazy = Lazy.keyed(async (key: string) => ({
+		const many = Lazy.scope();
+		const getFailing = many.keyed(async (key: string) => ({
 			[Symbol.dispose]() {
 				throw new Error(`close ${key} failed`);
 			},
 		}));
-		await lazy("a");
-		await lazy("b");
+		await getFailing("a");
+		await getFailing("b");
 		let thrown: unknown;
 		try {
-			await lazy[Symbol.asyncDispose]();
-		} catch (error) {
-			thrown = error;
+			await many[Symbol.asyncDispose]();
+		} catch (caught) {
+			thrown = caught;
 		}
 		expect(thrown).toBeInstanceOf(AggregateError);
 		expect(thrown instanceof AggregateError ? thrown.errors.map(String) : []).toEqual([
 			"Error: close b failed",
 			"Error: close a failed",
 		]);
-	});
-});
-
-type EngineCapability = Capability<"getEngine", () => Promise<{ readonly name: string }>>;
-type G2pCapability = Capability<"getG2p", () => Promise<{ readonly name: string }>>;
-type TableCapability = Capability<"table", Disposable & { readonly name: string }>;
-
-describe("Capabilities.create", () => {
-	test("closes only the made values, last made first, across lazies", async () => {
-		const closed: Closed = [];
-		const getEngine = Lazy.async(async () => asyncValue(closed, "engine"));
-		const unused = counting(async () => asyncValue(closed, "unused"));
-		{
-			await using capabilities = Capabilities.create<
-				EngineCapability | G2pCapability | Capability<"getUnused", () => Promise<unknown>>
-			>({
-				// The key order is the opposite of the order the values are made in.
-				getG2p: Lazy.async(async () => {
-					await getEngine();
-					return asyncValue(closed, "g2p");
-				}),
-				getEngine,
-				getUnused: Lazy.async(unused.make),
-			});
-			await capabilities.getG2p();
-		}
-		expect(closed).toEqual(["g2p", "engine"]);
-		expect(unused.calls()).toBe(0);
-		await expect(getEngine()).rejects.toThrow("Lazy value used after disposal");
-	});
-
-	test("gives a copy whose dispose key is not enumerable, and does not close other services", async () => {
-		const closed: Closed = [];
-		const table = syncValue(closed, "table");
-		const services = { table };
-		const capabilities = Capabilities.create<TableCapability>(services);
-		expect(capabilities).not.toBe(services);
-		expect(capabilities).toEqual(services);
-		expect(Object.getOwnPropertySymbols({ ...capabilities })).toEqual([]);
-		await capabilities[Symbol.asyncDispose]();
-		expect(closed).toEqual([]);
-	});
-
-	test("a bag from override closes nothing; the first bag still owns its lazy", async () => {
-		const closed: Closed = [];
-		const loads = counting(async () => asyncValue(closed, "engine"));
-		await using capabilities = Capabilities.create<EngineCapability>({
-			getEngine: Lazy.async(loads.make),
-		});
-		const forTest = Capabilities.override(capabilities, {
-			getEngine: async () => ({ name: "fake" }),
-		});
-		expect((await forTest.getEngine()).name).toBe("fake");
-		expect(Symbol.asyncDispose in forTest).toBe(false);
-		expect(loads.calls()).toBe(0);
 	});
 });
