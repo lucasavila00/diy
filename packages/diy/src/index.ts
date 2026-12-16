@@ -14,5 +14,6 @@
  *
  * @packageDocumentation
  */
-export type { Capability } from "./capabilities.ts";
+export type { Capability, DisposableCapabilities } from "./capabilities.ts";
 export { Capabilities } from "./capabilities.ts";
+export { Lazy } from "./lazy.ts";

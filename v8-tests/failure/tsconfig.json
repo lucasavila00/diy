@@ -1,6 +1,7 @@
 {
 	"extends": "../../tsconfig.packages.json",
 	"compilerOptions": {
+		"lib": ["ES2022", "ESNext.Disposable"],
 		"types": []
 	},
 	"exclude": ["parse-error/src/main.ts"],

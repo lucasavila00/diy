@@ -109,6 +109,7 @@ function resolveProjectConfig(
 			{
 				compilerOptions: {
 					allowImportingTsExtensions: true,
+					lib: ["ES2022", "ESNext.Disposable"],
 					module: "NodeNext",
 					moduleResolution: "NodeNext",
 					noEmit: true,

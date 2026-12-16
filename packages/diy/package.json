@@ -26,13 +26,22 @@
 			"require": "./dist/cjs/capabilities.js",
 			"import": "./dist/esm/capabilities.js",
 			"default": "./dist/esm/capabilities.js"
+		},
+		"./lazy": {
+			"types": "./dist/types/lazy.d.ts",
+			"require": "./dist/cjs/lazy.js",
+			"import": "./dist/esm/lazy.js",
+			"default": "./dist/esm/lazy.js"
 		}
 	},
 	"scripts": {
 		"build": "tsc -b ./tsconfig.cjs.json ./tsconfig.esm.json ./tsconfig.types.json && node ./script/fixup-package.mjs",
+		"test": "vitest run",
+		"test-fix": "vitest run",
 		"typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.no-exact-optional.json"
 	},
 	"devDependencies": {
-		"typescript": "catalog:"
+		"typescript": "catalog:",
+		"vitest": "catalog:"
 	}
 }

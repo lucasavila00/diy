@@ -32,7 +32,7 @@
 		"oxlint": "^1.94.0",
 		"syncpack": "^15.3.3",
 		"typescript": "catalog:",
-		"vitest": "^5.1.0"
+		"vitest": "catalog:"
 	},
 	"packageManager": "pnpm@12.21.0"
 }
