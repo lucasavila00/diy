@@ -715,6 +715,8 @@ Use `Capabilities.extend(...)` to add services around a smaller dependency set.
 Build the added services with `Capabilities.create<YourCapability>(...)`. A plain
 object literal such as `{ progressLogger }` is a type error: TypeScript cannot infer
 capability IDs from it, and the result would otherwise pass as any `Capabilities<...>`.
+`extend` takes up to nine added bags, so pass them all to one call:
+`Capabilities.extend(capabilities, progressBag, clockBag)`.
 
 ```ts
 import { Capabilities, type Capability } from "@beff/diy/capabilities";

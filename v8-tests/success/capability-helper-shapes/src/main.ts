@@ -23,6 +23,11 @@ export function extendFirst(capabilities: Capabilities<ReaderCapability>): void 
 	needBoth(Capabilities.extend(capabilities, writerBag));
 }
 
+// `extend` takes several added bags in one call.
+export function extendVarargs(capabilities: Capabilities<ReaderCapability>): void {
+	needAll(Capabilities.extend(capabilities, writerBag, clockBag));
+}
+
 export function mergeFirst(capabilities: Capabilities<ReaderCapability>): void {
 	needAll(Capabilities.merge(capabilities, writerBag, clockBag));
 }

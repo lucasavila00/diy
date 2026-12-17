@@ -61,13 +61,147 @@ type TypedCapabilities<Bag extends Capability<string, unknown>> =
 
 function extend<
 	Allowed extends Capability<string, unknown>,
-	Extra extends Capability<string, unknown>,
+	First extends Capability<string, unknown>,
 >(
 	capabilities: Capabilities<Allowed>,
-	extra: TypedCapabilities<Extra>,
-): Capabilities<Allowed | Extra> {
+	first: TypedCapabilities<First>,
+): Capabilities<Allowed | First>;
+function extend<
+	Allowed extends Capability<string, unknown>,
+	First extends Capability<string, unknown>,
+	Second extends Capability<string, unknown>,
+>(
+	capabilities: Capabilities<Allowed>,
+	first: TypedCapabilities<First>,
+	second: TypedCapabilities<Second>,
+): Capabilities<Allowed | First | Second>;
+function extend<
+	Allowed extends Capability<string, unknown>,
+	First extends Capability<string, unknown>,
+	Second extends Capability<string, unknown>,
+	Third extends Capability<string, unknown>,
+>(
+	capabilities: Capabilities<Allowed>,
+	first: TypedCapabilities<First>,
+	second: TypedCapabilities<Second>,
+	third: TypedCapabilities<Third>,
+): Capabilities<Allowed | First | Second | Third>;
+function extend<
+	Allowed extends Capability<string, unknown>,
+	First extends Capability<string, unknown>,
+	Second extends Capability<string, unknown>,
+	Third extends Capability<string, unknown>,
+	Fourth extends Capability<string, unknown>,
+>(
+	capabilities: Capabilities<Allowed>,
+	first: TypedCapabilities<First>,
+	second: TypedCapabilities<Second>,
+	third: TypedCapabilities<Third>,
+	fourth: TypedCapabilities<Fourth>,
+): Capabilities<Allowed | First | Second | Third | Fourth>;
+function extend<
+	Allowed extends Capability<string, unknown>,
+	First extends Capability<string, unknown>,
+	Second extends Capability<string, unknown>,
+	Third extends Capability<string, unknown>,
+	Fourth extends Capability<string, unknown>,
+	Fifth extends Capability<string, unknown>,
+>(
+	capabilities: Capabilities<Allowed>,
+	first: TypedCapabilities<First>,
+	second: TypedCapabilities<Second>,
+	third: TypedCapabilities<Third>,
+	fourth: TypedCapabilities<Fourth>,
+	fifth: TypedCapabilities<Fifth>,
+): Capabilities<Allowed | First | Second | Third | Fourth | Fifth>;
+function extend<
+	Allowed extends Capability<string, unknown>,
+	First extends Capability<string, unknown>,
+	Second extends Capability<string, unknown>,
+	Third extends Capability<string, unknown>,
+	Fourth extends Capability<string, unknown>,
+	Fifth extends Capability<string, unknown>,
+	Sixth extends Capability<string, unknown>,
+>(
+	capabilities: Capabilities<Allowed>,
+	first: TypedCapabilities<First>,
+	second: TypedCapabilities<Second>,
+	third: TypedCapabilities<Third>,
+	fourth: TypedCapabilities<Fourth>,
+	fifth: TypedCapabilities<Fifth>,
+	sixth: TypedCapabilities<Sixth>,
+): Capabilities<Allowed | First | Second | Third | Fourth | Fifth | Sixth>;
+function extend<
+	Allowed extends Capability<string, unknown>,
+	First extends Capability<string, unknown>,
+	Second extends Capability<string, unknown>,
+	Third extends Capability<string, unknown>,
+	Fourth extends Capability<string, unknown>,
+	Fifth extends Capability<string, unknown>,
+	Sixth extends Capability<string, unknown>,
+	Seventh extends Capability<string, unknown>,
+>(
+	capabilities: Capabilities<Allowed>,
+	first: TypedCapabilities<First>,
+	second: TypedCapabilities<Second>,
+	third: TypedCapabilities<Third>,
+	fourth: TypedCapabilities<Fourth>,
+	fifth: TypedCapabilities<Fifth>,
+	sixth: TypedCapabilities<Sixth>,
+	seventh: TypedCapabilities<Seventh>,
+): Capabilities<Allowed | First | Second | Third | Fourth | Fifth | Sixth | Seventh>;
+function extend<
+	Allowed extends Capability<string, unknown>,
+	First extends Capability<string, unknown>,
+	Second extends Capability<string, unknown>,
+	Third extends Capability<string, unknown>,
+	Fourth extends Capability<string, unknown>,
+	Fifth extends Capability<string, unknown>,
+	Sixth extends Capability<string, unknown>,
+	Seventh extends Capability<string, unknown>,
+	Eighth extends Capability<string, unknown>,
+>(
+	capabilities: Capabilities<Allowed>,
+	first: TypedCapabilities<First>,
+	second: TypedCapabilities<Second>,
+	third: TypedCapabilities<Third>,
+	fourth: TypedCapabilities<Fourth>,
+	fifth: TypedCapabilities<Fifth>,
+	sixth: TypedCapabilities<Sixth>,
+	seventh: TypedCapabilities<Seventh>,
+	eighth: TypedCapabilities<Eighth>,
+): Capabilities<Allowed | First | Second | Third | Fourth | Fifth | Sixth | Seventh | Eighth>;
+function extend<
+	Allowed extends Capability<string, unknown>,
+	First extends Capability<string, unknown>,
+	Second extends Capability<string, unknown>,
+	Third extends Capability<string, unknown>,
+	Fourth extends Capability<string, unknown>,
+	Fifth extends Capability<string, unknown>,
+	Sixth extends Capability<string, unknown>,
+	Seventh extends Capability<string, unknown>,
+	Eighth extends Capability<string, unknown>,
+	Ninth extends Capability<string, unknown>,
+>(
+	capabilities: Capabilities<Allowed>,
+	first: TypedCapabilities<First>,
+	second: TypedCapabilities<Second>,
+	third: TypedCapabilities<Third>,
+	fourth: TypedCapabilities<Fourth>,
+	fifth: TypedCapabilities<Fifth>,
+	sixth: TypedCapabilities<Sixth>,
+	seventh: TypedCapabilities<Seventh>,
+	eighth: TypedCapabilities<Eighth>,
+	ninth: TypedCapabilities<Ninth>,
+): Capabilities<
+	Allowed | First | Second | Third | Fourth | Fifth | Sixth | Seventh | Eighth | Ninth
+>;
+function extend(
+	capabilities: Capabilities<never>,
+	...extras: readonly Capabilities<never>[]
+): Capabilities<Capability<string, unknown>> {
 	// oxlint-disable-next-line local/no-type-assertion
-	return Object.assign({}, capabilities, extra) as Capabilities<Allowed | Extra>;
+	return Object.assign({}, capabilities, ...extras) as Capabilities<Capability<string, unknown>>;
 }
 
 // `Pick` keeps every replaced service required, so `{ clock: undefined }` is rejected
@@ -178,13 +312,15 @@ export const Capabilities = {
 	 */
 	create,
 	/**
-	 * Add scoped services around an existing bag.
+	 * Add scoped services around an existing bag. Pass every extra bag (up to
+	 * nine) to one call instead of nesting helper calls.
 	 *
 	 * @example
 	 * ```ts
 	 * const jobCapabilities = Capabilities.extend(
 	 * 	capabilities,
 	 * 	Capabilities.create<ProgressCapability>({ progress }),
+	 * 	Capabilities.create<LoggerCapability>({ logger }),
 	 * );
 	 * ```
 	 */
