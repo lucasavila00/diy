@@ -13,6 +13,10 @@ src/main.ts
 |  +-- direct: (none)
 |  `-- indirect: reader
 |
++-- extendVarargs
+|  +-- direct: (none)
+|  `-- indirect: reader
+|
 +-- mergeFirst
 |  +-- direct: (none)
 |  `-- indirect: reader
