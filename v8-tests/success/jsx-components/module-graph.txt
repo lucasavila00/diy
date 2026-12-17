@@ -1,0 +1,21 @@
+Module graph
+
+src/layout.tsx
+`-- Layout
+   +-- direct: logger
+   `-- indirect: clock
+
+src/main.ts
+`-- start
+   +-- direct: (none)
+   `-- indirect: clock, logger
+
+src/page.tsx
+`-- Page
+   +-- direct: clock
+   `-- indirect: (none)
+
+src/routes.tsx
+`-- routes
+   +-- direct: (none)
+   `-- indirect: clock, logger

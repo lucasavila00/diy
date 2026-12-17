@@ -1,8 +1,9 @@
 {
 	"extends": "../../tsconfig.packages.json",
 	"compilerOptions": {
+		"jsx": "preserve",
 		"types": []
 	},
 	"exclude": ["parse-error/src/main.ts"],
-	"include": ["*/src/**/*.ts"]
+	"include": ["*/src/**/*.ts", "*/src/**/*.tsx"]
 }

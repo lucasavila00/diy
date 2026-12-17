@@ -1,7 +1,9 @@
 import {
 	SyntaxKind,
 	isExpression,
+	isObjectBindingPattern,
 	isParenthesizedTypeNode,
+	isTypeLiteralNode,
 	isTypeReferenceNode,
 	skipOuterExpressions,
 } from "typescript/unstable/ast";
@@ -10,6 +12,7 @@ import type {
 	Expression,
 	Identifier,
 	Node,
+	ParameterDeclaration,
 	TypeNode,
 } from "typescript/unstable/ast";
 import { TypeFlags } from "typescript/unstable/async";
@@ -21,7 +24,7 @@ import type {
 	Type,
 } from "typescript/unstable/async";
 
-import { literalText, staticName, typeReferenceArguments } from "./ast-utils.ts";
+import { literalText, nodeName, staticName, typeReferenceArguments } from "./ast-utils.ts";
 import type { AnalyzedSourceFile } from "./native-types.ts";
 import { diyImportSources } from "./native-types.ts";
 
@@ -32,6 +35,45 @@ export async function capabilityIds(checker: Checker, type: Type): Promise<Reado
 
 export async function isCapabilitiesType(checker: Checker, type: Type): Promise<boolean> {
 	return hasDiyCapabilitiesDeclaration(type);
+}
+
+// Where a parameter takes the bag. A `.tsx` component takes it as a props property,
+// written only as `({ capabilities }: { capabilities: Capabilities<...> })`.
+export type CapabilitiesParameter =
+	| {
+			readonly kind: "parameter" | "props";
+			readonly name: Node;
+			readonly typeNode: TypeNode | undefined;
+	  }
+	| { readonly kind: "invalid-props" };
+
+export function capabilitiesParameter(
+	sourceFile: AnalyzedSourceFile,
+	param: ParameterDeclaration,
+): CapabilitiesParameter {
+	const element = isObjectBindingPattern(param.name)
+		? param.name.elements.find(
+				(candidate) => staticName(candidate.propertyName ?? candidate.name) === "capabilities",
+			)
+		: undefined;
+	const property =
+		param.type != null && isTypeLiteralNode(param.type)
+			? param.type.members.find(
+					(member) =>
+						member.kind === SyntaxKind.PropertySignature && nodeName(member) === "capabilities",
+				)
+			: undefined;
+	if (element == null && property == null) {
+		return { kind: "parameter", name: param.name, typeNode: param.type };
+	}
+	if (element?.name == null || property == null || !sourceFile.filePath.endsWith(".tsx")) {
+		return { kind: "invalid-props" };
+	}
+	return {
+		kind: "props",
+		name: element.name,
+		typeNode: (property as { readonly type?: TypeNode }).type,
+	};
 }
 
 export function isDiyCapabilitiesAnnotation(

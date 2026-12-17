@@ -13,6 +13,7 @@ import {
 	staticName,
 } from "./ast-utils.ts";
 import {
+	capabilitiesParameter,
 	capabilityIds,
 	declaredParameterType,
 	isDiyCapabilitiesAnnotation,
@@ -103,22 +104,24 @@ async function readAnalyzedCapabilityFunction(
 		return null;
 	}
 	const firstParam = node.parameters[0];
-	if (firstParam == null || firstParam.type == null) {
+	if (firstParam == null) {
 		return null;
 	}
-	if (!isDiyCapabilitiesAnnotation(sourceFile, firstParam.type)) {
+	const bag = capabilitiesParameter(sourceFile, firstParam);
+	if (
+		bag.kind === "invalid-props" ||
+		bag.typeNode == null ||
+		!isDiyCapabilitiesAnnotation(sourceFile, bag.typeNode)
+	) {
 		return null;
 	}
-	const parameterSymbol = await project.checker.getSymbolAtLocation(firstParam.name);
+	const typeNode = bag.typeNode;
+	const parameterSymbol = await project.checker.getSymbolAtLocation(bag.name);
 	/* c8 ignore next -- tsgo provides symbols for declared parameters. */
 	if (parameterSymbol == null) {
 		return null;
 	}
-	const declaredType = await declaredParameterType(
-		project.checker,
-		firstParam.name,
-		parameterSymbol,
-	);
+	const declaredType = await declaredParameterType(project.checker, bag.name, parameterSymbol);
 	/* c8 ignore next -- tsgo provides a type for parsed DIY Capabilities parameters. */
 	if (declaredType == null) {
 		return null;
@@ -127,7 +130,7 @@ async function readAnalyzedCapabilityFunction(
 	const isGenericDeclaration = await isOpaqueCapabilitiesType(
 		project.checker,
 		sourceFile,
-		firstParam.type,
+		typeNode,
 	);
 	const location = functionLocation(sourceFile, node);
 	const localName = functionName(sourceFile, node, ownerName);
@@ -136,10 +139,10 @@ async function readAnalyzedCapabilityFunction(
 	if (
 		declaredCapabilityIds.size === 0 &&
 		!isGenericDeclaration &&
-		!isNeverCapabilitiesType(sourceFile, firstParam.type)
+		!isNeverCapabilitiesType(sourceFile, typeNode)
 	) {
 		unsupportedReasons.push({
-			kind: (await isOpenCapabilityBagType(project.checker, sourceFile, firstParam.type))
+			kind: (await isOpenCapabilityBagType(project.checker, sourceFile, typeNode))
 				? "open-capability-bag"
 				: "unresolved-declaration",
 		});
@@ -157,7 +160,7 @@ async function readAnalyzedCapabilityFunction(
 		name,
 		node,
 		/* c8 ignore next -- parsed parameter names have a static name. */
-		parameterName: staticName(firstParam.name) ?? "",
+		parameterName: staticName(bag.name) ?? "",
 		parameterSymbol,
 		propagatedCapabilitySources: new Map(),
 		providerChecks: [],

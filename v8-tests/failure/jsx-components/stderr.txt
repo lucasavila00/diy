@@ -1,0 +1,24 @@
+src/page.tsx:7:8 unused capability
+  Declares unused capability "logger".
+  = help: remove "logger" from `Capabilities<...>`, or add a real `capabilities.logger` read if it is required
+  = help: for known analyzer false positives, add `// diy-ignore-next-line -- reason` on the previous line
+
+src/page.tsx:23:33 invalid capabilities parameter
+  A props object takes `capabilities` only in a `.tsx` component written as `({ capabilities }: { capabilities: Capabilities<...> })`.
+  = help: in a `.ts` file take the bag as the first parameter, like `function run(capabilities: Capabilities<AppCapability>)`; in a `.tsx` component destructure `{ capabilities }` and write the props type inline
+  = help: for known analyzer false positives, add `// diy-ignore-next-line -- reason` on the previous line
+
+src/page.tsx:27:30 invalid capabilities parameter
+  A props object takes `capabilities` only in a `.tsx` component written as `({ capabilities }: { capabilities: Capabilities<...> })`.
+  = help: in a `.ts` file take the bag as the first parameter, like `function run(capabilities: Capabilities<AppCapability>)`; in a `.tsx` component destructure `{ capabilities }` and write the props type inline
+  = help: for known analyzer false positives, add `// diy-ignore-next-line -- reason` on the previous line
+
+src/props.ts:5:22 invalid capabilities parameter
+  A props object takes `capabilities` only in a `.tsx` component written as `({ capabilities }: { capabilities: Capabilities<...> })`.
+  = help: in a `.ts` file take the bag as the first parameter, like `function run(capabilities: Capabilities<AppCapability>)`; in a `.tsx` component destructure `{ capabilities }` and write the props type inline
+  = help: for known analyzer false positives, add `// diy-ignore-next-line -- reason` on the previous line
+
+src/page.tsx:20:19 unsupported analysis
+  capabilities bag copied with an object spread; the analyzer cannot tell which capabilities are used
+  = help: pass `capabilities` directly as an argument: `run(capabilities)`; use `Capabilities.extend(capabilities, ...)` to add services
+  = help: for known analyzer false positives, add `// diy-ignore-next-line -- reason` on the previous line
