@@ -1,5 +1,9 @@
 # @beff/diy-cli
 
+## 0.0.38
+
+No changes in this release.
+
 ## 0.0.37
 
 ### Patch Changes
