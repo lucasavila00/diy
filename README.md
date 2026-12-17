@@ -217,6 +217,23 @@ export function renamed(deps: Capabilities<ReaderCapability>): string {
 }
 ```
 
+In a `.tsx` file, a component takes the bag as a props property, written only as
+`{ capabilities }` with the props type inline. A JSX attribute is an argument: the bag
+passed in `<Page capabilities={capabilities} />` must give every service of the
+`capabilities` property of `Page`'s props. A props object with `capabilities` in a
+`.ts` file, or in any other shape, is an `invalid capabilities parameter`.
+
+```tsx
+// Allowed in a .tsx file.
+export function Page({ capabilities }: { capabilities: Capabilities<ReaderCapability> }) {
+	return <p>{capabilities.reader.read()}</p>;
+}
+
+export function App(capabilities: Capabilities<ReaderCapability | LoggerCapability>) {
+	return <Page capabilities={capabilities} />;
+}
+```
+
 DIY reads a function's capability requirements from its declaration, so the
 `Capabilities<...>` annotation must be written in a form that is readable right
 there. Exactly two forms are supported:

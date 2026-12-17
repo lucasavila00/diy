@@ -4,6 +4,9 @@ import {
 	isBinaryExpression,
 	isBlock,
 	isConditionalExpression,
+	isJsxAttribute,
+	isJsxExpression,
+	isJsxSpreadAttribute,
 	isObjectBindingPattern,
 	isPropertyAssignment,
 	isReturnStatement,
@@ -18,11 +21,12 @@ import type {
 	ElementAccessExpression,
 	Expression,
 	Identifier,
+	JsxAttribute,
 	Node,
 	PropertyAccessExpression,
 	VariableDeclaration,
 } from "typescript/unstable/ast";
-import type { Checker, Project } from "typescript/unstable/async";
+import type { Checker, Project, Type } from "typescript/unstable/async";
 
 import {
 	childNodes,
@@ -78,6 +82,8 @@ export async function scanFunctionBody(
 			await scanElementAccess(project, analyzedFunction, node as ElementAccessExpression);
 		} else if (node.kind === SyntaxKind.CallExpression) {
 			await scanCall(project, analyzedFunction, node as CallExpression);
+		} else if (isJsxAttribute(node)) {
+			await scanJsxAttribute(project, analyzedFunction, node);
 		}
 		for (const child of childNodes(node)) {
 			await visit(child);
@@ -133,7 +139,7 @@ function untrackedFlowCandidates(node: Node): {
 		}
 		return null;
 	}
-	if (isSpreadAssignment(node)) {
+	if (isSpreadAssignment(node) || isJsxSpreadAttribute(node)) {
 		return { expressions: [node.expression], pattern: "object-spread" };
 	}
 	if (isPropertyAssignment(node)) {
@@ -266,22 +272,54 @@ async function scanCall(
 		/* c8 ignore next -- forwarded calls without signatures are reported below as unresolved. */
 		const parameterType =
 			signature == null ? undefined : await project.checker.getParameterType(signature, index);
-		// Any parameter type other than DIY `Capabilities<...>` (any, unknown, structural
-		// types, unions, library calls) hides which services the callee uses.
-		if (parameterType == null || !(await isCapabilitiesType(project.checker, parameterType))) {
-			const location = locationForNode(analyzedFunction.sourceFile, argument);
-			analyzedFunction.unsupportedReasons.push({
-				column: location.column,
-				kind: "unresolved-forwarding",
-				line: location.line,
-			});
-			continue;
-		}
-		analyzedFunction.forwardedUses.push({
-			provided: forwarded.provided,
-			required: await capabilityIds(project.checker, parameterType),
-		});
+		await addForwardedUse(project.checker, analyzedFunction, argument, forwarded, parameterType);
 	}
+}
+
+// A JSX attribute is an argument: `<Page capabilities={capabilities} />` passes the bag
+// to the property of the same name in the component's props.
+async function scanJsxAttribute(
+	project: Project,
+	analyzedFunction: AnalyzedCapabilityFunction,
+	node: JsxAttribute,
+): Promise<void> {
+	const argument =
+		node.initializer != null && isJsxExpression(node.initializer)
+			? node.initializer.expression
+			: undefined;
+	if (argument == null) {
+		return;
+	}
+	const forwarded = await forwardedExpression(project.checker, analyzedFunction, argument);
+	if (forwarded == null) {
+		return;
+	}
+	const parameterType = await project.checker.getContextualType(argument);
+	await addForwardedUse(project.checker, analyzedFunction, argument, forwarded, parameterType);
+}
+
+async function addForwardedUse(
+	checker: Checker,
+	analyzedFunction: AnalyzedCapabilityFunction,
+	argument: Expression,
+	forwarded: ForwardedExpression,
+	parameterType: Type | undefined,
+): Promise<void> {
+	// Any parameter type other than DIY `Capabilities<...>` (any, unknown, structural
+	// types, unions, library calls) hides which services the callee uses.
+	if (parameterType == null || !(await isCapabilitiesType(checker, parameterType))) {
+		const location = locationForNode(analyzedFunction.sourceFile, argument);
+		analyzedFunction.unsupportedReasons.push({
+			column: location.column,
+			kind: "unresolved-forwarding",
+			line: location.line,
+		});
+		return;
+	}
+	analyzedFunction.forwardedUses.push({
+		provided: forwarded.provided,
+		required: await capabilityIds(checker, parameterType),
+	});
 }
 
 async function scanPropagatedVariable(

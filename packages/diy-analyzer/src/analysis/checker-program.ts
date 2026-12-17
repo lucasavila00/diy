@@ -109,6 +109,7 @@ function resolveProjectConfig(
 			{
 				compilerOptions: {
 					allowImportingTsExtensions: true,
+					jsx: "preserve",
 					module: "NodeNext",
 					moduleResolution: "NodeNext",
 					noEmit: true,

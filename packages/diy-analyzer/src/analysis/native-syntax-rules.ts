@@ -33,6 +33,7 @@ import {
 	staticName,
 } from "./ast-utils.ts";
 import {
+	capabilitiesParameter,
 	isDiyCapabilitiesAnnotation,
 	typeReferenceName,
 	unwrapExpression,
@@ -119,7 +120,7 @@ function analyzeSourceFileSyntax(sourceFile: AnalyzedSourceFile): readonly DiyAn
 		const isFunction = isFunctionLike(node);
 		if (isFunction) {
 			functionStack.push({
-				capabilitiesNames: capabilitiesParameterNames(node),
+				capabilitiesNames: capabilitiesParameterNames(sourceFile, node),
 				name: nativeFunctionName(node, parent),
 			});
 			checkCapabilitiesParameters(sourceFile, node, report);
@@ -147,18 +148,35 @@ function checkCapabilitiesParameters(
 	report: (node: Node, name: string, reason: string, notes?: DiyAnalyzerViolation["notes"]) => void,
 ): void {
 	for (const [index, param] of node.parameters.entries()) {
-		const name = staticName(param.name);
+		const bag = capabilitiesParameter(sourceFile, param);
+		if (bag.kind === "invalid-props") {
+			report(
+				param,
+				"invalid capabilities parameter",
+				"A props object takes `capabilities` only in a `.tsx` component written as `({ capabilities }: { capabilities: Capabilities<...> })`.",
+				[
+					{
+						kind: "help",
+						message:
+							"in a `.ts` file take the bag as the first parameter, like `function run(capabilities: Capabilities<AppCapability>)`; in a `.tsx` component destructure `{ capabilities }` and write the props type inline",
+					},
+				],
+			);
+			continue;
+		}
+		const name = staticName(bag.name);
+		const typeNode = bag.typeNode;
 		const isCapabilitiesName = name === "capabilities" || name === "_capabilities";
 		const hasIntersectedDiyCapabilitiesType =
-			param.type != null && hasDiyCapabilitiesIntersection(sourceFile, param.type);
+			typeNode != null && hasDiyCapabilitiesIntersection(sourceFile, typeNode);
 		const hasDiyCapabilitiesType =
-			param.type != null && isDiyCapabilitiesAnnotation(sourceFile, param.type);
+			typeNode != null && isDiyCapabilitiesAnnotation(sourceFile, typeNode);
 		const unsupportedAnnotation =
 			isCapabilitiesName &&
-			param.type != null &&
+			typeNode != null &&
 			!hasDiyCapabilitiesType &&
 			!hasIntersectedDiyCapabilitiesType
-				? unsupportedCapabilitiesAnnotation(sourceFile, param.type)
+				? unsupportedCapabilitiesAnnotation(sourceFile, typeNode)
 				: null;
 
 		if (!isCapabilitiesName && !hasDiyCapabilitiesType && !hasIntersectedDiyCapabilitiesType) {
@@ -291,10 +309,14 @@ function checkNoConstructorCapabilities(
 	}
 }
 
-function capabilitiesParameterNames(node: FunctionLikeDeclaration): ReadonlySet<string> {
+function capabilitiesParameterNames(
+	sourceFile: AnalyzedSourceFile,
+	node: FunctionLikeDeclaration,
+): ReadonlySet<string> {
 	const names = new Set<string>();
 	for (const param of node.parameters) {
-		const name = staticName(param.name);
+		const bag = capabilitiesParameter(sourceFile, param);
+		const name = bag.kind === "invalid-props" ? null : staticName(bag.name);
 		if (name === "capabilities" || name === "_capabilities") {
 			names.add(name);
 		}

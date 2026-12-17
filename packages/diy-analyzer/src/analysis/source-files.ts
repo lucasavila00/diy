@@ -163,10 +163,10 @@ async function importedProjectFiles(
 
 function importCandidates(containingFile: string, source: string): readonly string[] {
 	const base = resolve(dirname(containingFile), source);
-	if (source.endsWith(".ts")) {
+	if (source.endsWith(".ts") || source.endsWith(".tsx")) {
 		return [base];
 	}
-	return [`${base}.ts`, join(base, "index.ts")];
+	return [`${base}.ts`, `${base}.tsx`, join(base, "index.ts"), join(base, "index.tsx")];
 }
 
 function collectImports(sourceFile: SourceFile): ReadonlyMap<string, ImportBinding> {

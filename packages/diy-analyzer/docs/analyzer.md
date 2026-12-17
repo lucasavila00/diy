@@ -23,7 +23,9 @@ like `{ reader, logger }`, where each label is the public property name exposed 
 TypeScript type.
 
 The unit of analysis is a function whose first parameter resolves to DIY
-`Capabilities<...>`. For example:
+`Capabilities<...>`, or, in a `.tsx` file, a component whose first parameter is
+`{ capabilities }: { capabilities: Capabilities<...> }`. A JSX attribute that passes the
+bag is a forwarding fact like a call argument. For example:
 
 ```ts
 type AppCapability = ReaderCapability | LoggerCapability;
