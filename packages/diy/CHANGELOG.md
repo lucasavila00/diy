@@ -1,5 +1,9 @@
 # @beff/diy
 
+## 0.0.37
+
+No changes in this release.
+
 ## 0.0.36
 
 ### Patch Changes
