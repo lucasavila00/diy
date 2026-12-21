@@ -1,6 +1,7 @@
 import {
 	SyntaxKind,
 	isExpression,
+	isIntersectionTypeNode,
 	isObjectBindingPattern,
 	isParenthesizedTypeNode,
 	isTypeLiteralNode,
@@ -38,7 +39,8 @@ export async function isCapabilitiesType(checker: Checker, type: Type): Promise<
 }
 
 // Where a parameter takes the bag. A `.tsx` component takes it as a props property,
-// written only as `({ capabilities }: { capabilities: Capabilities<...> })`.
+// written only as `({ capabilities }: { capabilities: Capabilities<...> })`. The props type
+// can be an intersection, like `PageProps & { capabilities: Capabilities<...> }`.
 export type CapabilitiesParameter =
 	| {
 			readonly kind: "parameter" | "props";
@@ -56,17 +58,18 @@ export function capabilitiesParameter(
 				(candidate) => staticName(candidate.propertyName ?? candidate.name) === "capabilities",
 			)
 		: undefined;
-	const property =
-		param.type != null && isTypeLiteralNode(param.type)
-			? param.type.members.find(
-					(member) =>
-						member.kind === SyntaxKind.PropertySignature && nodeName(member) === "capabilities",
-				)
-			: undefined;
+	const properties = param.type == null ? [] : inlineCapabilitiesProperties(param.type);
+	const property = properties[0];
 	if (element == null && property == null) {
 		return { kind: "parameter", name: param.name, typeNode: param.type };
 	}
-	if (element?.name == null || property == null || !sourceFile.filePath.endsWith(".tsx")) {
+	// Two `capabilities` properties in one intersection would intersect their bags.
+	if (
+		element?.name == null ||
+		property == null ||
+		properties.length > 1 ||
+		!sourceFile.filePath.endsWith(".tsx")
+	) {
 		return { kind: "invalid-props" };
 	}
 	return {
@@ -74,6 +77,18 @@ export function capabilitiesParameter(
 		name: element.name,
 		typeNode: (property as { readonly type?: TypeNode }).type,
 	};
+}
+
+function inlineCapabilitiesProperties(typeNode: TypeNode): readonly Node[] {
+	const members = isIntersectionTypeNode(typeNode) ? typeNode.types : [typeNode];
+	return members.flatMap((literal) =>
+		isTypeLiteralNode(literal)
+			? literal.members.filter(
+					(member) =>
+						member.kind === SyntaxKind.PropertySignature && nodeName(member) === "capabilities",
+				)
+			: [],
+	);
 }
 
 export function isDiyCapabilitiesAnnotation(

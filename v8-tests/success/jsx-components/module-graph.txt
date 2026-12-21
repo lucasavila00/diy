@@ -1,5 +1,10 @@
 Module graph
 
+src/branch.tsx
+`-- Branch
+   +-- direct: logger
+   `-- indirect: clock
+
 src/layout.tsx
 `-- Layout
    +-- direct: logger

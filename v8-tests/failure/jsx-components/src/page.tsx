@@ -27,3 +27,24 @@ export function NotDestructured(props: { capabilities: Capabilities<ClockCapabil
 export function AliasedProps({ capabilities }: PageProps) {
 	return capabilities.clock.now();
 }
+
+export function UnusedIntersection({
+	capabilities,
+	title,
+}: { title: string } & { capabilities: Capabilities<ClockCapability | LoggerCapability> }) {
+	return `${title} ${capabilities.clock.now()}`;
+}
+
+export function NotDestructuredIntersection(
+	props: { title: string } & { capabilities: Capabilities<ClockCapability> },
+) {
+	return props.capabilities.clock.now();
+}
+
+export function TwoBags({
+	capabilities,
+}: { capabilities: Capabilities<ClockCapability> } & {
+	capabilities: Capabilities<LoggerCapability>;
+}) {
+	return capabilities.clock.now();
+}

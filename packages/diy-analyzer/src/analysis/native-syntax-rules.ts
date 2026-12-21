@@ -158,7 +158,7 @@ function checkCapabilitiesParameters(
 					{
 						kind: "help",
 						message:
-							"in a `.ts` file take the bag as the first parameter, like `function run(capabilities: Capabilities<AppCapability>)`; in a `.tsx` component destructure `{ capabilities }` and write the props type inline",
+							"in a `.ts` file take the bag as the first parameter, like `function run(capabilities: Capabilities<AppCapability>)`; in a `.tsx` component destructure `{ capabilities }` and write the `capabilities` property once, inline in the props type, like `PageProps & { capabilities: Capabilities<AppCapability> }`",
 					},
 				],
 			);
