@@ -24,8 +24,9 @@ TypeScript type.
 
 The unit of analysis is a function whose first parameter resolves to DIY
 `Capabilities<...>`, or, in a `.tsx` file, a component whose first parameter is
-`{ capabilities }: { capabilities: Capabilities<...> }`. A JSX attribute that passes the
-bag is a forwarding fact like a call argument. For example:
+`{ capabilities }: { capabilities: Capabilities<...> }`, or the same with an intersection
+type that has that property inline, like `PageProps & { capabilities: Capabilities<...> }`.
+A JSX attribute that passes the bag is a forwarding fact like a call argument. For example:
 
 ```ts
 type AppCapability = ReaderCapability | LoggerCapability;

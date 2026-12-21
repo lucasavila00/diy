@@ -218,10 +218,12 @@ export function renamed(deps: Capabilities<ReaderCapability>): string {
 ```
 
 In a `.tsx` file, a component takes the bag as a props property, written only as
-`{ capabilities }` with the props type inline. A JSX attribute is an argument: the bag
-passed in `<Page capabilities={capabilities} />` must give every service of the
-`capabilities` property of `Page`'s props. A props object with `capabilities` in a
-`.ts` file, or in any other shape, is an `invalid capabilities parameter`.
+`{ capabilities }` with the `capabilities` property inline in the props type. The props
+type can be an intersection, like `PageProps & { capabilities: Capabilities<...> }`.
+A JSX attribute is an argument: the bag passed in `<Page capabilities={capabilities} />`
+must give every service of the `capabilities` property of `Page`'s props. A props
+object with `capabilities` in a `.ts` file, or in any other shape, is an
+`invalid capabilities parameter`.
 
 ```tsx
 // Allowed in a .tsx file.
